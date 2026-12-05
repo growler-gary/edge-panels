@@ -1,0 +1,6 @@
+# Copy this file to local.properties (that file is gitignored).
+# Android Studio will also add an sdk.dir=... line pointing at the Android SDK.
+#
+# Grok OAuth client ID for the on-phone device-code sign-in.
+# Without it, the Grok percent feature cannot sign in.
+GROK_CLIENT_ID=
