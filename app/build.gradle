@@ -1,0 +1,42 @@
+plugins {
+    id "com.android.application"
+}
+
+def localProps = new Properties()
+def localFile = rootProject.file("local.properties")
+if (localFile.exists()) {
+    localFile.withReader("UTF-8") { localProps.load(it) }
+}
+def grokClientId = localProps.getProperty("GROK_CLIENT_ID", System.getenv("GROK_CLIENT_ID") ?: "")
+if (grokClientId == null || grokClientId.trim().isEmpty()) {
+    throw new GradleException("Set GROK_CLIENT_ID in local.properties (see local.properties.example).")
+}
+
+android {
+    namespace "island.singh.edgepanel"
+    compileSdk 35
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    defaultConfig {
+        applicationId "island.singh.edgepanel"
+        minSdk 26
+        targetSdk 35
+        versionCode 16
+        versionName "2.5"
+        buildConfigField "String", "GROK_CLIENT_ID", "\"${grokClientId}\""
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+        }
+    }
+}

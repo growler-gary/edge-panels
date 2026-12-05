@@ -1,0 +1,30 @@
+# Built apps and build output
+*.apk
+*.aab
+*.ap_
+*.dex
+.gradle/
+build/
+local.properties
+*.iml
+.idea/
+.DS_Store
+captures/
+.externalNativeBuild/
+.cxx/
+out/
+bin/
+gen/
+
+# Secrets and keys — never commit
+*.keystore
+*.jks
+*.p12
+.env
+.env.*
+!.env.example
+google-services.json
+secrets.properties
+id_rsa
+id_ed25519
+*.pem
