@@ -19,7 +19,8 @@ public final class PanelStore {
     public static final String TOOLS = "tools";
     public static final String CLIPBOARD = "clipboard";
     public static final String REMINDER = "reminder";
-    public static final String[] PANELS = {APPS, PEOPLE, TASKS, TOOLS, CLIPBOARD, REMINDER};
+    public static final String MEDS = "meds";
+    public static final String[] PANELS = {APPS, PEOPLE, TASKS, TOOLS, CLIPBOARD, REMINDER, MEDS};
 
     private PanelStore() {}
 
@@ -35,6 +36,7 @@ public final class PanelStore {
             case TOOLS: return "Tools";
             case CLIPBOARD: return "Clipboard";
             case REMINDER: return "Reminder";
+            case MEDS: return "Meds";
             default: return id;
         }
     }
@@ -47,7 +49,7 @@ public final class PanelStore {
     }
 
     public static boolean panelOn(Context c, String id) {
-        boolean def = APPS.equals(id) || TASKS.equals(id) || TOOLS.equals(id) || CLIPBOARD.equals(id);
+        boolean def = APPS.equals(id) || TASKS.equals(id) || TOOLS.equals(id) || CLIPBOARD.equals(id) || MEDS.equals(id);
         return prefs(c).getBoolean("panel_" + id, def);
     }
 
@@ -180,6 +182,7 @@ public final class PanelStore {
             case TOOLS: return 188;
             case CLIPBOARD: return 232;
             case REMINDER: return 232;
+            case MEDS: return 276;
             default: return 84;
         }
     }

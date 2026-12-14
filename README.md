@@ -8,27 +8,77 @@ The handle stays up using Android's accessibility setting, with some limits: a f
 
 The apps page can show a SuperGrok weekly percent after a one-time sign-in on the phone. The phone talks to grok.com itself. You do not need another computer to be on, and no off-phone token belongs in this project.
 
+There is also a Medications page. You can photograph a bottle or box, get a reminder when a dose is due, and mark it taken from the notification or from the Meds panel.
+
 ## Current status
 
-Source is in this folder, at version 2.5 (version code 16). There is no Play Store page. It is installed by sideload only.
+Source is in this folder, at version 2.6 (version code 17). There is no Play Store page. It is installed by sideload only.
 
 ## Who it's for
 
-Anyone who wants a Samsung-style edge panel on a phone that will not run Samsung's own app.
+Anyone who wants a Samsung-style edge panel on a phone that will not run Samsung's own app, and who wants simple medication reminders on that same phone.
 
 ## Package and stack
 
 - Package name: `island.singh.edgepanel`
-- Version: 2.5 (version code 16)
-- Language: Java 17, no AndroidX libraries
+- Version: 2.6 (version code 17)
+- Language: Java 17. The screens use the built-in Android APIs.
+- Label reading uses an on-device library (ML Kit). That library needs the AndroidX switch turned on in the build file. The app screens themselves are still the normal Android ones.
 - min SDK 26 (Android 8), compile and target SDK 35
 - Android Gradle Plugin 8.7.3
 
+## Medications
+
+Open the app and tap Medications.
+
+### Add one
+
+1. Tap **Take a photo of a label** and photograph the bottle, box, or supplement. You can also choose a picture you already took, or type everything yourself.
+2. The phone reads the words on the label and fills in the name, strength, directions, how many are in the bottle, and refills. Check them. Fix anything that looks wrong. The photo never leaves the phone.
+3. Tap **Look up public info** if it did not look the name up for you. The phone sends only the medicine name to free public sites run by the U.S. National Library of Medicine and the FDA. It does not use WebMD. It does not send the photo.
+4. Read the reason under each suggested time. Change any time you want, then tap Save.
+
+Suggestions are not medical advice. They are a starting point from the directions you confirmed and from public label text. A pharmacist or doctor should confirm what is right for you.
+
+### How a time is chosen
+
+The app looks at:
+
+- The directions you confirmed, such as "with food", "before breakfast", or "at bedtime".
+- Whether the public label mentions drowsiness or trouble sleeping. A drowsy medicine is suggested toward bedtime. One that can keep you up is suggested in the morning.
+- The wake, breakfast, lunch, dinner, and bed times you set on the Medications screen.
+- A general spacing note: iron, calcium, zinc, magnesium, and multivitamins are usually kept a few hours away from medicines they can block, such as thyroid medicine and some antibiotics. This is the kind of note printed on those labels. It is not a personal instruction.
+- Wording on a public label, when that label names another medicine you take.
+
+Many supplements are not in the FDA drug list. You can still save them. The app says so, and the times come from the directions on your bottle. A public supplement label, when one matches the name, may be a different brand than yours.
+
+There used to be a free interaction checker from the National Library of Medicine. That service is no longer online, so this app cannot promise a complete interaction list. If something looks incomplete, ask a pharmacist.
+
+### Reminders
+
+At each dose time you get a notification. Tap **Took it** on the notification, or **Snooze** for 10 minutes.
+
+On Android 12 and later, a reminder lands on the exact minute only if you allow alarms for this app. The Medications screen has a button for that. If you skip it, the reminder can still arrive, but Android may move it by a few minutes.
+
+Reminders are set again after a restart. If the app was force-stopped, open it once so they come back, the same as the edge handle.
+
+### The Meds panel
+
+The Meds panel starts turned on. You can turn it off in the panel list, like the other panels.
+
+Swipe in from the edge, then swipe sideways to the Meds page (swipe on the title if a dose row is under your finger). It shows today's doses, what is next, and what is overdue. Swipe a dose or tap it to mark it taken. That is the same taken state as the notification. Tap again to undo.
+
+As-needed medicines do not get a clock reminder. Tap the row when you take one.
+
+A short history of taken and missed doses stays on the phone, on the Medications screen. Uninstalling the app deletes that list. Nothing in this project stores it.
+
 ## Permissions
 
-- Internet (for the optional Grok sign-in and percent)
-- Notifications
-- Run at boot (so the handle can come back after a restart)
+- Internet (for the optional Grok sign-in, and for looking up a medicine name)
+- Notifications (dose reminders, and the note if the panel is off after a restart)
+- Camera (to photograph a label; you can type a medication instead)
+- Alarms and reminders (so a dose reminder can fire at the minute you set)
+- Run at boot (so the handle and the dose reminders can come back after a restart)
 - Ask to ignore battery optimizations ("Keep it awake")
 - Read contacts
 - Accessibility service (this is how the handle stays over other apps; the service description says it does not read what is on screen)
@@ -36,21 +86,23 @@ Anyone who wants a Samsung-style edge panel on a phone that will not run Samsung
 ## What's in this folder
 
 - `app/` — the Android app source
+- `gradlew` — builds the app from the command line
 - `local.properties.example` — copy this to `local.properties` and fill in the Grok client id (do not commit that file)
 
 ## How to build
 
 1. Install Android Studio (it includes the Android SDK). You also need Java 17.
-2. This project does not include the usual `gradlew` helper. The first time you open the folder in Android Studio, it may offer to add a Gradle wrapper — say yes. If you build from the command line, install Gradle 8.11 or newer yourself.
-3. Copy `local.properties.example` to `local.properties`. Android Studio will also add an `sdk.dir` line pointing at the SDK. Add the Grok OAuth client id if you want the percent feature. Never commit `local.properties`.
-4. In Android Studio: Build > Build Bundle(s) / APK(s) > Build APK(s).
+2. Copy `local.properties.example` to `local.properties`. Android Studio will also add an `sdk.dir` line pointing at the SDK. Add the Grok OAuth client id if you want the percent feature. Never commit `local.properties`.
+3. In Android Studio: Build > Build Bundle(s) / APK(s) > Build APK(s). Or from a terminal in this folder: `./gradlew assembleDebug`
+4. `./gradlew test` checks the label reading and the time suggestions. It does not need a phone.
 5. Sideload the debug APK onto the phone. On Android 15, open App info, allow restricted settings if needed, then open this app and turn the panel on. You can also turn on "Keep it awake" so Android is less likely to sleep it.
 
 ## Do not put in git
 
 Passwords, API keys, Grok tokens, on-phone sign-in tokens, `local.properties`, keystores, or APKs.
 
+Do not put medication lists, label photos, or dose history in git either. Those stay on the phone.
+
 ## To-do
 
-- Add a Gradle wrapper so a command-line build is one step
 - Keep Grok tokens out of this repo

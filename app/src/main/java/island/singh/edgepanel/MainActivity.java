@@ -103,6 +103,13 @@ public class MainActivity extends android.app.Activity {
         root.addView(gap(8));
         root.addView(awake);
 
+        TextView meds = button("Medications");
+        meds.setOnClickListener(v -> startActivity(new Intent(this, MedsActivity.class)));
+        root.addView(gap(8));
+        root.addView(meds);
+        root.addView(gap(6));
+        root.addView(text("Dose reminders, and a Meds page on the panel.", 13, Ui.MUTED));
+
         root.addView(gap(22));
         root.addView(text("PANELS", 12, Ui.MUTED));
         panelsBox = new LinearLayout(this);
@@ -189,6 +196,7 @@ public class MainActivity extends android.app.Activity {
             }
         }
         fillPanels();
+        MedNotify.ensure(this);
     }
 
     @Override
