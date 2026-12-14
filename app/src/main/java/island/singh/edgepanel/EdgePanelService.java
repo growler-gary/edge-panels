@@ -101,6 +101,7 @@ public class EdgePanelService extends AccessibilityService implements PanelPages
         stayUp();
         seedPins();
         applyLock();
+        MedNotify.ensure(this);
         if (!started) {
             started = true;
             registerComponentCallbacks(callbacks);
@@ -940,6 +941,7 @@ public class EdgePanelService extends AccessibilityService implements PanelPages
         private float ix;
         private float iy;
         private boolean swiping;
+        private boolean doseGesture;
 
         SwipeFrame(Context c) {
             super(c);
@@ -952,7 +954,14 @@ public class EdgePanelService extends AccessibilityService implements PanelPages
                 ix = e.getX();
                 iy = e.getY();
                 swiping = false;
-            } else if (e.getActionMasked() == MotionEvent.ACTION_MOVE) {
+                doseGesture = doseAt(e.getRawX(), e.getRawY());
+            }
+            boolean onDose = doseGesture;
+            if (e.getActionMasked() == MotionEvent.ACTION_UP || e.getActionMasked() == MotionEvent.ACTION_CANCEL) {
+                doseGesture = false;
+            }
+            if (onDose) return false;
+            if (e.getActionMasked() == MotionEvent.ACTION_MOVE) {
                 float dx = e.getX() - ix;
                 float dy = e.getY() - iy;
                 if (Math.abs(dx) > Ui.dp(EdgePanelService.this, 28) && Math.abs(dx) > Math.abs(dy) * 1.2f) {
@@ -961,6 +970,26 @@ public class EdgePanelService extends AccessibilityService implements PanelPages
                 }
             }
             return false;
+        }
+
+        private boolean doseAt(float rawX, float rawY) {
+            return doseMarked(panel, rawX, rawY);
+        }
+
+        private boolean doseMarked(View v, float rawX, float rawY) {
+            if (v == null || v.getVisibility() != View.VISIBLE) return false;
+            int[] loc = new int[2];
+            v.getLocationOnScreen(loc);
+            float x = rawX - loc[0];
+            float y = rawY - loc[1];
+            if (x < 0 || y < 0 || x >= v.getWidth() || y >= v.getHeight()) return false;
+            if (v instanceof android.view.ViewGroup) {
+                android.view.ViewGroup group = (android.view.ViewGroup) v;
+                for (int i = group.getChildCount() - 1; i >= 0; i--) {
+                    if (doseMarked(group.getChildAt(i), rawX, rawY)) return true;
+                }
+            }
+            return "dose".equals(v.getTag());
         }
 
         @Override

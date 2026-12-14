@@ -31,6 +31,7 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 
 import java.util.ArrayList;
+import java.util.Calendar;
 import java.util.List;
 
 public final class PanelPages {
@@ -60,6 +61,7 @@ public final class PanelPages {
             case PanelStore.TOOLS: return tools(ctx);
             case PanelStore.CLIPBOARD: return clipboard(ctx, host);
             case PanelStore.REMINDER: return reminder(ctx);
+            case PanelStore.MEDS: return meds(ctx, host);
             default: return apps(ctx, host);
         }
     }
@@ -481,6 +483,182 @@ public final class PanelPages {
         wrap.addView(entry);
         refill[0].run();
         return wrap;
+    }
+
+    private static View meds(Context ctx, Host host) {
+        LinearLayout wrap = column(ctx);
+        wrap.setPadding(Ui.dp(ctx, 12), Ui.dp(ctx, 10), Ui.dp(ctx, 10), Ui.dp(ctx, 8));
+        List<MedStore.Med> meds = MedStore.meds(ctx);
+        if (meds.isEmpty()) {
+            wrap.setGravity(Gravity.CENTER);
+            wrap.addView(muted(ctx, "No medications yet. Add them in the app."));
+            return wrap;
+        }
+        int nowMin = MedTime.nowMinute();
+        String day = MedTime.today();
+        long now = System.currentTimeMillis();
+        String focusId = null;
+        int focusMinute = -1;
+        boolean focusOverdue = false;
+        for (MedStore.Med med : meds) {
+            if (med.asNeeded || med.minutes == null) continue;
+            for (int minute : med.minutes) {
+                if (MedStore.isTaken(ctx, med.id, day, minute)) continue;
+                boolean overdue = minute <= nowMin - 15;
+                if (focusId == null || (overdue && !focusOverdue) || (overdue == focusOverdue && minute < focusMinute)) {
+                    focusId = med.id;
+                    focusMinute = minute;
+                    focusOverdue = overdue;
+                }
+            }
+        }
+        TextView head = label(ctx, "Meds", 16, Color.WHITE);
+        head.setPadding(0, 0, 0, Ui.dp(ctx, 2));
+        wrap.addView(head);
+        String nextLine = "All taken today";
+        if (focusId != null) {
+            String focusName = "Medication";
+            for (MedStore.Med med : meds) {
+                if (med.id.equals(focusId)) focusName = med.name;
+            }
+            nextLine = (focusOverdue ? "Overdue" : "Next") + "  " + MedTime.clock(focusMinute) + "  " + focusName;
+        } else if (onlyAsNeeded(meds)) {
+            nextLine = "Nothing scheduled today";
+        }
+        TextView next = label(ctx, nextLine, 13, focusOverdue ? 0xFFE24B4B : Ui.ACCENT);
+        next.setPadding(0, 0, 0, Ui.dp(ctx, 6));
+        wrap.addView(next);
+
+        ScrollView sv = new ScrollView(ctx);
+        sv.setVerticalScrollBarEnabled(false);
+        LinearLayout list = new LinearLayout(ctx);
+        list.setOrientation(LinearLayout.VERTICAL);
+        java.util.List<int[]> order = new java.util.ArrayList<>();
+        for (int i = 0; i < meds.size(); i++) {
+            MedStore.Med med = meds.get(i);
+            if (med.asNeeded || med.minutes == null || med.minutes.length == 0) continue;
+            for (int minute : med.minutes) order.add(new int[] {i, minute});
+        }
+        order.sort((a, b) -> a[1] - b[1]);
+        for (int[] slot : order) {
+            list.addView(doseRow(ctx, host, meds.get(slot[0]), slot[1], false, day, nowMin, now,
+                    meds.get(slot[0]).id.equals(focusId) && slot[1] == focusMinute));
+        }
+        for (MedStore.Med med : meds) {
+            if (med.asNeeded) list.addView(doseRow(ctx, host, med, -1, true, day, nowMin, now, false));
+        }
+        sv.addView(list);
+        wrap.addView(sv, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+        TextView edit = label(ctx, "Add or edit", 13, Ui.ACCENT);
+        edit.setPadding(0, Ui.dp(ctx, 8), 0, Ui.dp(ctx, 2));
+        edit.setOnClickListener(v -> host.start(new Intent(ctx, MedsActivity.class)));
+        wrap.addView(edit);
+        TextView note = label(ctx, MedCopy.NOT_ADVICE_SHORT, 11, Ui.MUTED);
+        note.setPadding(0, Ui.dp(ctx, 2), 0, 0);
+        wrap.addView(note);
+        return wrap;
+    }
+
+    private static boolean onlyAsNeeded(List<MedStore.Med> meds) {
+        for (MedStore.Med med : meds) {
+            if (!med.asNeeded && med.minutes != null && med.minutes.length > 0) return false;
+        }
+        return true;
+    }
+
+    private static View doseRow(Context ctx, Host host, MedStore.Med med, int minute, boolean extra,
+                                String day, int nowMin, long now, boolean focus) {
+        boolean taken = !extra && MedStore.isTaken(ctx, med.id, day, minute);
+        int extras = extra ? MedStore.extraCount(ctx, med.id, day) : 0;
+        long snooze = !extra ? MedStore.snoozedUntil(ctx, med.id, day, minute) : 0;
+        int color = taken ? Ui.MUTED : (minute >= 0 && minute <= nowMin - 15 ? 0xFFE24B4B : (focus ? Ui.ACCENT : Color.WHITE));
+        LinearLayout row = new LinearLayout(ctx);
+        row.setOrientation(LinearLayout.VERTICAL);
+        row.setTag("dose");
+        row.setPadding(0, Ui.dp(ctx, 8), 0, Ui.dp(ctx, 8));
+        String when = extra ? "As needed" : MedTime.clock(minute);
+        String action = taken ? "Undo" : (extra && extras > 0 ? "Again" : "Take");
+        LinearLayout top = new LinearLayout(ctx);
+        top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        TextView time = label(ctx, when, 14, color);
+        top.addView(time, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        TextView take = label(ctx, action, 13, Ui.ACCENT);
+        top.addView(take);
+        row.addView(top);
+        TextView name = label(ctx, med.name, 15, taken ? Ui.MUTED : Color.WHITE);
+        name.setMaxLines(2);
+        row.addView(name);
+        String detail;
+        if (taken) detail = "Taken";
+        else if (extra) detail = extras > 0 ? "Taken " + extras + (extras == 1 ? " time today" : " times today") : "Tap when you take it";
+        else if (snooze > now) {
+            Calendar c = Calendar.getInstance();
+            c.setTimeInMillis(snooze);
+            detail = "Snoozed until " + MedTime.clock(c.get(Calendar.HOUR_OF_DAY) * 60 + c.get(Calendar.MINUTE));
+        } else if (minute <= nowMin - 15) detail = "Overdue";
+        else if (minute <= nowMin) detail = "Due now";
+        else detail = med.strength == null ? "" : med.strength;
+        if (!taken && med.count != null) {
+            detail = detail.isEmpty() ? med.count + " left" : detail + " · " + med.count + " left";
+        }
+        if (!detail.isEmpty()) row.addView(label(ctx, detail, 12, taken ? Ui.MUTED : Ui.MUTED));
+        row.setOnTouchListener(new View.OnTouchListener() {
+            float x;
+            float y;
+            boolean horiz;
+
+            @Override
+            public boolean onTouch(View v, MotionEvent e) {
+                switch (e.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN:
+                        x = e.getRawX();
+                        y = e.getRawY();
+                        horiz = false;
+                        return true;
+                    case MotionEvent.ACTION_MOVE:
+                        float dx = e.getRawX() - x;
+                        float dy = e.getRawY() - y;
+                        if (!horiz && Math.abs(dx) > Ui.dp(ctx, 18) && Math.abs(dx) > Math.abs(dy)) {
+                            horiz = true;
+                            v.getParent().requestDisallowInterceptTouchEvent(true);
+                        }
+                        if (horiz) v.setTranslationX(dx);
+                        return true;
+                    case MotionEvent.ACTION_UP:
+                        float ux = e.getRawX() - x;
+                        float uy = e.getRawY() - y;
+                        boolean swiped = horiz && Math.abs(ux) > Ui.dp(ctx, 48);
+                        boolean tap = !horiz && Math.hypot(ux, uy) < Ui.dp(ctx, 16);
+                        v.animate().translationX(0f).setDuration(160).start();
+                        if (swiped || tap) v.post(() -> markDose(ctx, host, med, minute, extra, swiped));
+                        return true;
+                    case MotionEvent.ACTION_CANCEL:
+                        v.animate().translationX(0f).setDuration(160).start();
+                        return true;
+                    default:
+                        return false;
+                }
+            }
+        });
+        return row;
+    }
+
+    private static void markDose(Context ctx, Host host, MedStore.Med med, int minute, boolean extra, boolean swiped) {
+        String day = MedTime.today();
+        if (extra) {
+            int n = MedStore.extraCount(ctx, med.id, day);
+            if (swiped && n > 0) MedStore.undoTaken(ctx, med.id, day, minute, true);
+            else MedStore.markTaken(ctx, med.id, day, MedTime.nowMinute(), true);
+        } else if (MedStore.isTaken(ctx, med.id, day, minute)) {
+            MedStore.undoTaken(ctx, med.id, day, minute, false);
+        } else {
+            MedStore.markTaken(ctx, med.id, day, minute, false);
+            MedNotify.cancelNotif(ctx, med.id, minute);
+        }
+        MedNotify.reschedule(ctx);
+        host.reloadPage();
     }
 
     private static LinearLayout column(Context ctx) {
