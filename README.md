@@ -8,11 +8,11 @@ The handle stays up using Android's accessibility setting, with some limits: a f
 
 The apps page can show a SuperGrok weekly percent after a one-time sign-in on the phone. The phone talks to grok.com itself. You do not need another computer to be on, and no off-phone token belongs in this project.
 
-There is also a Medications page. You can photograph a bottle or box, get a reminder when a dose is due, and mark it taken from the notification or from the Meds panel.
+There is also a Medications page. You can photograph a bottle or box, get a reminder when a dose is due, and mark it taken or skipped from the notification, the Medications screen, or the Meds panel.
 
 ## Current status
 
-Source is in this folder, at version 2.6 (version code 17). There is no Play Store page. It is installed by sideload only.
+Source is in this folder, at version 2.7 (version code 18). There is no Play Store page. It is installed by sideload only.
 
 ## Who it's for
 
@@ -21,7 +21,7 @@ Anyone who wants a Samsung-style edge panel on a phone that will not run Samsung
 ## Package and stack
 
 - Package name: `island.singh.edgepanel`
-- Version: 2.6 (version code 17)
+- Version: 2.7 (version code 18)
 - Language: Java 17. The screens use the built-in Android APIs.
 - Label reading uses an on-device library (ML Kit). That library needs the AndroidX switch turned on in the build file. The app screens themselves are still the normal Android ones.
 - min SDK 26 (Android 8), compile and target SDK 35
@@ -56,9 +56,11 @@ There used to be a free interaction checker from the National Library of Medicin
 
 ### Reminders
 
-At each dose time you get a notification. Tap **Took it** on the notification, or **Snooze** for 10 minutes.
+At each dose time you get a notification. Tap **Took it** or **Skip** on the notification, or **Snooze** for 10 minutes.
 
-On Android 12 and later, a reminder lands on the exact minute only if you allow alarms for this app. The Medications screen has a button for that. If you skip it, the reminder can still arrive, but Android may move it by a few minutes.
+On the Medications screen, **Take** and **Skip** sit beside each medicine. They apply to the next dose that is still open today. **Skip** records that you did not take it, and it clears the reminder the same way **Take** does.
+
+On Android 12 and later, a reminder lands on the exact minute only if you allow alarms for this app. The Medications screen has a button for that. If you leave that off, the reminder can still arrive, but Android may move it by a few minutes.
 
 Reminders are set again after a restart. If the app was force-stopped, open it once so they come back, the same as the edge handle.
 
@@ -66,11 +68,11 @@ Reminders are set again after a restart. If the app was force-stopped, open it o
 
 The Meds panel starts turned on. You can turn it off in the panel list, like the other panels.
 
-Swipe in from the edge, then swipe sideways to the Meds page (swipe on the title if a dose row is under your finger). It shows today's doses, what is next, and what is overdue. Swipe a dose or tap it to mark it taken. That is the same taken state as the notification. Tap again to undo.
+Swipe in from the edge, then swipe sideways to the Meds page (swipe on the title if a dose row is under your finger). It shows today's doses, what is next, and what is overdue. Tap **Take** or swipe the dose to mark it taken. Tap **Skip** to record that you skipped it. Tap **Undo** to clear a taken or skipped dose. That is the same record as the notification.
 
-As-needed medicines do not get a clock reminder. Tap the row when you take one.
+As-needed medicines do not get a clock reminder, and they have no Skip. Tap the row when you take one.
 
-A short history of taken and missed doses stays on the phone, on the Medications screen. Uninstalling the app deletes that list. Nothing in this project stores it.
+A short history of taken, skipped, and missed doses stays on the phone, on the Medications screen. Uninstalling the app deletes that list. Nothing in this project stores it.
 
 ## Permissions
 

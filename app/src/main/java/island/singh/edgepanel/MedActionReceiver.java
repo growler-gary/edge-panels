@@ -15,6 +15,9 @@ public class MedActionReceiver extends BroadcastReceiver {
             case MedNotify.ACTION_TAKEN:
                 if (medId != null) MedNotify.taken(context, medId, minute, day);
                 break;
+            case MedNotify.ACTION_SKIP:
+                if (medId != null) MedNotify.skip(context, medId, minute, day);
+                break;
             case MedNotify.ACTION_SNOOZE:
                 if (medId != null) MedNotify.snooze(context, medId, minute, day);
                 break;

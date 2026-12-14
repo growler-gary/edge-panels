@@ -8,6 +8,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
+import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
@@ -89,7 +90,7 @@ public class MedsActivity extends Activity {
         root.addView(gap(22));
         root.addView(text("RECENT", 12, Ui.MUTED));
         root.addView(gap(4));
-        root.addView(text("Taken and missed doses from the last two weeks stay on this phone.", 13, Ui.MUTED));
+        root.addView(text("Taken, skipped, and missed doses from the last two weeks stay on this phone.", 13, Ui.MUTED));
         history = new LinearLayout(this);
         history.setOrientation(LinearLayout.VERTICAL);
         root.addView(history);
@@ -188,11 +189,19 @@ public class MedsActivity extends Activity {
         }
         for (MedStore.Med med : meds) {
             LinearLayout row = new LinearLayout(this);
-            row.setOrientation(LinearLayout.VERTICAL);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setBaselineAligned(false);
             row.setPadding(0, Ui.dp(this, 10), 0, Ui.dp(this, 10));
+            LinearLayout textCol = new LinearLayout(this);
+            textCol.setOrientation(LinearLayout.VERTICAL);
+            textCol.setGravity(Gravity.CENTER_VERTICAL);
             String title = med.name;
             if (med.strength != null && !med.strength.isEmpty()) title = title + "  " + med.strength;
-            row.addView(text(title, 16, 0xFFFFFFFF));
+            TextView titleView = text(title, 16, 0xFFFFFFFF);
+            titleView.setMaxLines(3);
+            titleView.setEllipsize(TextUtils.TruncateAt.END);
+            textCol.addView(titleView);
             StringBuilder sub = new StringBuilder();
             if (med.asNeeded) sub.append("As needed");
             else if (med.minutes != null && med.minutes.length > 0) {
@@ -201,14 +210,86 @@ public class MedsActivity extends Activity {
             } else sub.append("No reminder time");
             if (med.count != null) sub.append("  ·  ").append(med.count).append(" left");
             if (med.supplementLike && !med.hasDrugLabel) sub.append("  ·  supplement");
-            row.addView(text(sub.toString(), 13, Ui.MUTED));
-            row.setOnClickListener(v -> {
-                Intent i = new Intent(this, MedEditActivity.class);
-                i.putExtra(MedEditActivity.EXTRA_ID, med.id);
-                startActivity(i);
-            });
-            list.addView(row);
+            textCol.addView(text(sub.toString(), 13, Ui.MUTED));
+            textCol.setOnClickListener(v -> openEditor(med));
+            LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(
+                    0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+            textLp.gravity = Gravity.CENTER_VERTICAL;
+            row.addView(textCol, textLp);
+            addDoseActions(row, med);
+            list.addView(row, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         }
+    }
+
+    private void openEditor(MedStore.Med med) {
+        Intent i = new Intent(this, MedEditActivity.class);
+        i.putExtra(MedEditActivity.EXTRA_ID, med.id);
+        startActivity(i);
+    }
+
+    /** Earliest dose still open today: a due or overdue one first, otherwise the next later time. */
+    private int openMinute(MedStore.Med med) {
+        if (med.asNeeded || med.minutes == null || med.minutes.length == 0) return -1;
+        String day = MedTime.today();
+        int now = MedTime.nowMinute();
+        int past = -1;
+        int future = -1;
+        for (int minute : med.minutes) {
+            if (MedStore.isTaken(this, med.id, day, minute) || MedStore.isSkipped(this, med.id, day, minute)) continue;
+            if (minute <= now) {
+                if (past < 0 || minute < past) past = minute;
+            } else if (future < 0 || minute < future) {
+                future = minute;
+            }
+        }
+        return past >= 0 ? past : future;
+    }
+
+    private void addDoseActions(LinearLayout row, MedStore.Med med) {
+        LinearLayout actions = new LinearLayout(this);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        actions.setGravity(Gravity.CENTER_VERTICAL);
+        actions.setBaselineAligned(false);
+        if (med.asNeeded) {
+            TextView take = Ui.doseButton(this, "Take", Ui.ACCENT, 14);
+            take.setOnClickListener(v -> takeExtra(med));
+            actions.addView(take);
+        } else {
+            int minute = openMinute(med);
+            if (minute < 0) return;
+            TextView skip = Ui.doseButton(this, "Skip", Ui.MUTED, 14);
+            skip.setOnClickListener(v -> {
+                MedNotify.skip(this, med.id, minute, MedTime.today());
+                fillList();
+                fillHistory();
+            });
+            TextView take = Ui.doseButton(this, "Take", Ui.ACCENT, 14);
+            take.setOnClickListener(v -> {
+                MedNotify.taken(this, med.id, minute, MedTime.today());
+                fillList();
+                fillHistory();
+            });
+            actions.addView(skip);
+            LinearLayout.LayoutParams gap = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            gap.leftMargin = Ui.dp(this, 6);
+            gap.gravity = Gravity.CENTER_VERTICAL;
+            actions.addView(take, gap);
+        }
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.gravity = Gravity.CENTER_VERTICAL;
+        lp.leftMargin = Ui.dp(this, 8);
+        row.addView(actions, lp);
+    }
+
+    private void takeExtra(MedStore.Med med) {
+        MedStore.markTaken(this, med.id, MedTime.today(), MedTime.nowMinute(), true);
+        MedNotify.reschedule(this);
+        EdgePanelService.reload(this);
+        fillList();
+        fillHistory();
     }
 
     private void fillHistory() {
@@ -224,7 +305,6 @@ public class MedsActivity extends Activity {
             for (MedStore.Med med : meds) {
                 if (med.asNeeded || med.minutes == null) continue;
                 for (int minute : med.minutes) {
-                    if (ago == 0 && minute > nowMin) continue;
                     if (med.createdAt > 0) {
                         Calendar doseAt = (Calendar) cursor.clone();
                         doseAt.set(Calendar.HOUR_OF_DAY, minute / 60);
@@ -234,15 +314,19 @@ public class MedsActivity extends Activity {
                         if (doseAt.getTimeInMillis() < med.createdAt) continue;
                     }
                     boolean taken = false;
+                    boolean skipped = false;
                     for (MedStore.Log log : logs) {
                         if (!log.extra && med.id.equals(log.medId) && day.equals(log.day) && log.minute == minute) {
-                            taken = true;
+                            skipped = log.skipped;
+                            taken = !log.skipped;
                             break;
                         }
                     }
-                    if (!taken && ago == 0 && nowMin - minute < 90) continue;
+                    if (!taken && !skipped && ago == 0 && (minute > nowMin || nowMin - minute < 90)) continue;
+                    String state = taken ? "Taken" : skipped ? "Skipped" : "Missed";
+                    int color = taken ? 0xFFFFFFFF : skipped ? Ui.MUTED : 0xFFE24B4B;
                     history.addView(text(heading + "  " + MedTime.clock(minute) + "  " + med.name
-                            + "  —  " + (taken ? "Taken" : "Missed"), 14, taken ? 0xFFFFFFFF : 0xFFE24B4B));
+                            + "  —  " + state, 14, color));
                     shown++;
                 }
             }

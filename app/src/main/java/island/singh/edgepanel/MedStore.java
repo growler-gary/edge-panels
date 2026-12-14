@@ -93,6 +93,8 @@ public final class MedStore {
         public String day = "";
         public int minute;
         public boolean extra;
+        /** True when this log records a skipped dose, not a dose that was taken. */
+        public boolean skipped;
         public long at;
         public int countDelta;
     }
@@ -205,7 +207,18 @@ public final class MedStore {
 
     public static boolean isTaken(Context c, String medId, String day, int minute) {
         for (Log log : logs(c)) {
-            if (!log.extra && medId.equals(log.medId) && day.equals(log.day) && log.minute == minute) return true;
+            if (!log.extra && !log.skipped && medId.equals(log.medId) && day.equals(log.day) && log.minute == minute) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public static boolean isSkipped(Context c, String medId, String day, int minute) {
+        for (Log log : logs(c)) {
+            if (!log.extra && log.skipped && medId.equals(log.medId) && day.equals(log.day) && log.minute == minute) {
+                return true;
+            }
         }
         return false;
     }
@@ -246,6 +259,33 @@ public final class MedStore {
             } catch (JSONException ignored) {
             }
             dropSnoozes(root, medId, day, extra ? -1 : minute);
+            write(c, root);
+        }
+    }
+
+    /** Records the dose as skipped. Does not change how many are left in the bottle. */
+    public static void markSkipped(Context c, String medId, String day, int minute) {
+        synchronized (LOCK) {
+            JSONObject root = root(c);
+            Med med = findIn(root, medId);
+            if (med == null || day == null) return;
+            if (already(root, medId, day, minute)) return;
+            Log log = new Log();
+            log.medId = medId;
+            log.day = day;
+            log.minute = minute;
+            log.extra = false;
+            log.skipped = true;
+            log.at = System.currentTimeMillis();
+            JSONArray logs = root.optJSONArray("logs");
+            if (logs == null) logs = new JSONArray();
+            logs.put(toJson(log));
+            while (logs.length() > 400) logs.remove(0);
+            try {
+                root.put("logs", logs);
+            } catch (JSONException ignored) {
+            }
+            dropSnoozes(root, medId, day, minute);
             write(c, root);
         }
     }
@@ -298,6 +338,7 @@ public final class MedStore {
                 log.day = o.optString("day");
                 log.minute = o.optInt("minute");
                 log.extra = o.optBoolean("extra");
+                log.skipped = o.optBoolean("skipped");
                 log.at = o.optLong("at");
                 log.countDelta = o.optInt("countDelta");
                 out.add(log);
@@ -680,6 +721,7 @@ public final class MedStore {
             o.put("day", log.day);
             o.put("minute", log.minute);
             o.put("extra", log.extra);
+            o.put("skipped", log.skipped);
             o.put("at", log.at);
             o.put("countDelta", log.countDelta);
         } catch (JSONException ignored) {

@@ -17,11 +17,12 @@ import org.json.JSONObject;
 
 import java.util.Calendar;
 
-/** Dose alarms and the notification with Took it and Snooze. */
+/** Dose alarms and the notification with Took it, Skip, and Snooze. */
 public final class MedNotify {
     public static final String CHANNEL = "meds";
     public static final String ACTION_ALARM = "island.singh.edgepanel.MED_ALARM";
     public static final String ACTION_TAKEN = "island.singh.edgepanel.MED_TAKEN";
+    public static final String ACTION_SKIP = "island.singh.edgepanel.MED_SKIP";
     public static final String ACTION_SNOOZE = "island.singh.edgepanel.MED_SNOOZE";
     private static final int FLAGS = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE;
     private static final long CATCH_UP_MS = 3L * 60L * 60L * 1000L;
@@ -68,7 +69,7 @@ public final class MedNotify {
             reschedule(c);
             return;
         }
-        if (!snooze && day != null && MedStore.isTaken(c, medId, day, minute)) {
+        if (!snooze && day != null && settled(c, medId, day, minute)) {
             reschedule(c);
             return;
         }
@@ -80,6 +81,14 @@ public final class MedNotify {
     public static void taken(Context c, String medId, int minute, String day) {
         if (day == null) day = MedTime.today();
         MedStore.markTaken(c, medId, day, minute, false);
+        cancelNotif(c, medId, minute);
+        EdgePanelService.reload(c);
+        reschedule(c);
+    }
+
+    public static void skip(Context c, String medId, int minute, String day) {
+        if (day == null) day = MedTime.today();
+        MedStore.markSkipped(c, medId, day, minute);
         cancelNotif(c, medId, minute);
         EdgePanelService.reload(c);
         reschedule(c);
@@ -107,7 +116,7 @@ public final class MedNotify {
             for (int minute : med.minutes) {
                 long at = todayAt(minute);
                 if (at > now || now - at > CATCH_UP_MS) continue;
-                if (MedStore.isTaken(c, med.id, day, minute)) continue;
+                if (settled(c, med.id, day, minute)) continue;
                 String key = seenKey(med.id, day, minute);
                 if (MedStore.seen(c, key)) continue;
                 show(c, med, minute, day, false);
@@ -148,6 +157,10 @@ public final class MedNotify {
                         Icon.createWithResource(c, R.drawable.ic_check),
                         "Took it",
                         actionPi(c, ACTION_TAKEN, med.id, minute, day)).build())
+                .addAction(new Notification.Action.Builder(
+                        Icon.createWithResource(c, R.drawable.ic_skip),
+                        "Skip",
+                        actionPi(c, ACTION_SKIP, med.id, minute, day)).build())
                 .addAction(new Notification.Action.Builder(
                         Icon.createWithResource(c, R.drawable.ic_snooze),
                         "Snooze",
@@ -225,6 +238,10 @@ public final class MedNotify {
         return 40000 + Math.floorMod((medId + ":" + minute).hashCode(), 15000);
     }
 
+    private static boolean settled(Context c, String medId, String day, int minute) {
+        return MedStore.isTaken(c, medId, day, minute) || MedStore.isSkipped(c, medId, day, minute);
+    }
+
     private static String seenKey(String medId, String day, int minute) {
         return medId + "|" + day + "|" + minute;
     }
@@ -259,7 +276,7 @@ public final class MedNotify {
         NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm == null) return;
         NotificationChannel ch = new NotificationChannel(CHANNEL, "Medication reminders", NotificationManager.IMPORTANCE_HIGH);
-        ch.setDescription("A reminder at each dose time, with a button to mark it taken.");
+        ch.setDescription("A reminder at each dose time, with buttons to mark it taken or skipped.");
         ch.enableVibration(true);
         nm.createNotificationChannel(ch);
     }
