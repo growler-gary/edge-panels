@@ -9,7 +9,10 @@ import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
 import android.graphics.drawable.GradientDrawable;
+import android.util.TypedValue;
+import android.view.Gravity;
 import android.view.View;
+import android.widget.TextView;
 
 public final class Ui {
     public static final int BG = 0xFF101012;
@@ -37,6 +40,31 @@ public final class Ui {
         d.setCornerRadius(40f);
         d.setColor(on ? ACCENT : 0xFF2A2A2E);
         return d;
+    }
+
+    /** Rounded outline used for Take and Skip so they read as buttons. */
+    public static GradientDrawable outline(Context c, int strokeColor) {
+        GradientDrawable d = new GradientDrawable();
+        d.setCornerRadius(dp(c, 16));
+        d.setColor(0x00000000);
+        d.setStroke(dp(c, 1.5f), strokeColor);
+        return d;
+    }
+
+    public static TextView doseButton(Context c, String text, int color, int sp) {
+        TextView tv = new TextView(c);
+        tv.setText(text);
+        tv.setTextColor(color);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
+        tv.setGravity(Gravity.CENTER);
+        tv.setIncludeFontPadding(false);
+        tv.setBackground(outline(c, color));
+        int h = dp(c, 10);
+        int v = dp(c, 6);
+        tv.setPadding(h, v, h, v);
+        tv.setMinWidth(dp(c, 48));
+        tv.setMinHeight(dp(c, 32));
+        return tv;
     }
 
     public static void ensureChannel(Context c) {

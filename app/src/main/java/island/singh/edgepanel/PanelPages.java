@@ -19,6 +19,7 @@ import android.provider.AlarmClock;
 import android.provider.ContactsContract;
 import android.provider.Settings;
 import android.text.InputType;
+import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -500,10 +501,15 @@ public final class PanelPages {
         String focusId = null;
         int focusMinute = -1;
         boolean focusOverdue = false;
+        boolean sawSkip = false;
         for (MedStore.Med med : meds) {
             if (med.asNeeded || med.minutes == null) continue;
             for (int minute : med.minutes) {
                 if (MedStore.isTaken(ctx, med.id, day, minute)) continue;
+                if (MedStore.isSkipped(ctx, med.id, day, minute)) {
+                    sawSkip = true;
+                    continue;
+                }
                 boolean overdue = minute <= nowMin - 15;
                 if (focusId == null || (overdue && !focusOverdue) || (overdue == focusOverdue && minute < focusMinute)) {
                     focusId = med.id;
@@ -515,7 +521,7 @@ public final class PanelPages {
         TextView head = label(ctx, "Meds", 16, Color.WHITE);
         head.setPadding(0, 0, 0, Ui.dp(ctx, 2));
         wrap.addView(head);
-        String nextLine = "All taken today";
+        String nextLine = sawSkip ? "All done today" : "All taken today";
         if (focusId != null) {
             String focusName = "Medication";
             for (MedStore.Med med : meds) {
@@ -570,28 +576,30 @@ public final class PanelPages {
     private static View doseRow(Context ctx, Host host, MedStore.Med med, int minute, boolean extra,
                                 String day, int nowMin, long now, boolean focus) {
         boolean taken = !extra && MedStore.isTaken(ctx, med.id, day, minute);
+        boolean skipped = !extra && !taken && MedStore.isSkipped(ctx, med.id, day, minute);
+        boolean settled = taken || skipped;
         int extras = extra ? MedStore.extraCount(ctx, med.id, day) : 0;
         long snooze = !extra ? MedStore.snoozedUntil(ctx, med.id, day, minute) : 0;
-        int color = taken ? Ui.MUTED : (minute >= 0 && minute <= nowMin - 15 ? 0xFFE24B4B : (focus ? Ui.ACCENT : Color.WHITE));
+        int color = settled ? Ui.MUTED : (minute >= 0 && minute <= nowMin - 15 ? 0xFFE24B4B : (focus ? Ui.ACCENT : Color.WHITE));
         LinearLayout row = new LinearLayout(ctx);
-        row.setOrientation(LinearLayout.VERTICAL);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setBaselineAligned(false);
         row.setTag("dose");
         row.setPadding(0, Ui.dp(ctx, 8), 0, Ui.dp(ctx, 8));
         String when = extra ? "As needed" : MedTime.clock(minute);
-        String action = taken ? "Undo" : (extra && extras > 0 ? "Again" : "Take");
-        LinearLayout top = new LinearLayout(ctx);
-        top.setOrientation(LinearLayout.HORIZONTAL);
-        top.setGravity(Gravity.CENTER_VERTICAL);
-        TextView time = label(ctx, when, 14, color);
-        top.addView(time, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        TextView take = label(ctx, action, 13, Ui.ACCENT);
-        top.addView(take);
-        row.addView(top);
-        TextView name = label(ctx, med.name, 15, taken ? Ui.MUTED : Color.WHITE);
+        String action = settled ? "Undo" : (extra && extras > 0 ? "Again" : "Take");
+        LinearLayout textCol = new LinearLayout(ctx);
+        textCol.setOrientation(LinearLayout.VERTICAL);
+        textCol.setGravity(Gravity.CENTER_VERTICAL);
+        textCol.addView(label(ctx, when, 14, color));
+        TextView name = label(ctx, med.name, 15, settled ? Ui.MUTED : Color.WHITE);
         name.setMaxLines(2);
-        row.addView(name);
+        name.setEllipsize(TextUtils.TruncateAt.END);
+        textCol.addView(name);
         String detail;
         if (taken) detail = "Taken";
+        else if (skipped) detail = "Skipped";
         else if (extra) detail = extras > 0 ? "Taken " + extras + (extras == 1 ? " time today" : " times today") : "Tap when you take it";
         else if (snooze > now) {
             Calendar c = Calendar.getInstance();
@@ -603,8 +611,39 @@ public final class PanelPages {
         if (!taken && med.count != null) {
             detail = detail.isEmpty() ? med.count + " left" : detail + " · " + med.count + " left";
         }
-        if (!detail.isEmpty()) row.addView(label(ctx, detail, 12, taken ? Ui.MUTED : Ui.MUTED));
-        row.setOnTouchListener(new View.OnTouchListener() {
+        if (!detail.isEmpty()) textCol.addView(label(ctx, detail, 12, Ui.MUTED));
+        LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        textLp.gravity = Gravity.CENTER_VERTICAL;
+        row.addView(textCol, textLp);
+
+        LinearLayout actions = new LinearLayout(ctx);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        actions.setGravity(Gravity.CENTER_VERTICAL);
+        actions.setBaselineAligned(false);
+        if (!extra && !settled) {
+            TextView skip = Ui.doseButton(ctx, "Skip", Ui.MUTED, 13);
+            skip.setOnClickListener(v -> skipDose(ctx, host, med, minute));
+            actions.addView(skip);
+        }
+        TextView take = Ui.doseButton(ctx, action, Ui.ACCENT, 13);
+        take.setOnClickListener(v -> markDose(ctx, host, med, minute, extra, false));
+        if (actions.getChildCount() > 0) {
+            LinearLayout.LayoutParams gap = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            gap.leftMargin = Ui.dp(ctx, 6);
+            actions.addView(take, gap);
+        } else {
+            actions.addView(take);
+        }
+        LinearLayout.LayoutParams actLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        actLp.gravity = Gravity.CENTER_VERTICAL;
+        actLp.leftMargin = Ui.dp(ctx, 8);
+        row.addView(actions, actLp);
+        row.setLayoutParams(new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        textCol.setOnTouchListener(new View.OnTouchListener() {
             float x;
             float y;
             boolean horiz;
@@ -622,20 +661,21 @@ public final class PanelPages {
                         float dy = e.getRawY() - y;
                         if (!horiz && Math.abs(dx) > Ui.dp(ctx, 18) && Math.abs(dx) > Math.abs(dy)) {
                             horiz = true;
-                            v.getParent().requestDisallowInterceptTouchEvent(true);
+                            ViewParent parent = row.getParent();
+                            if (parent != null) parent.requestDisallowInterceptTouchEvent(true);
                         }
-                        if (horiz) v.setTranslationX(dx);
+                        if (horiz) row.setTranslationX(dx);
                         return true;
                     case MotionEvent.ACTION_UP:
                         float ux = e.getRawX() - x;
                         float uy = e.getRawY() - y;
                         boolean swiped = horiz && Math.abs(ux) > Ui.dp(ctx, 48);
                         boolean tap = !horiz && Math.hypot(ux, uy) < Ui.dp(ctx, 16);
-                        v.animate().translationX(0f).setDuration(160).start();
-                        if (swiped || tap) v.post(() -> markDose(ctx, host, med, minute, extra, swiped));
+                        row.animate().translationX(0f).setDuration(160).start();
+                        if (swiped || tap) row.post(() -> markDose(ctx, host, med, minute, extra, swiped));
                         return true;
                     case MotionEvent.ACTION_CANCEL:
-                        v.animate().translationX(0f).setDuration(160).start();
+                        row.animate().translationX(0f).setDuration(160).start();
                         return true;
                     default:
                         return false;
@@ -651,12 +691,21 @@ public final class PanelPages {
             int n = MedStore.extraCount(ctx, med.id, day);
             if (swiped && n > 0) MedStore.undoTaken(ctx, med.id, day, minute, true);
             else MedStore.markTaken(ctx, med.id, day, MedTime.nowMinute(), true);
-        } else if (MedStore.isTaken(ctx, med.id, day, minute)) {
+        } else if (MedStore.isTaken(ctx, med.id, day, minute) || MedStore.isSkipped(ctx, med.id, day, minute)) {
             MedStore.undoTaken(ctx, med.id, day, minute, false);
         } else {
             MedStore.markTaken(ctx, med.id, day, minute, false);
             MedNotify.cancelNotif(ctx, med.id, minute);
         }
+        MedNotify.reschedule(ctx);
+        host.reloadPage();
+    }
+
+    private static void skipDose(Context ctx, Host host, MedStore.Med med, int minute) {
+        String day = MedTime.today();
+        if (MedStore.isTaken(ctx, med.id, day, minute) || MedStore.isSkipped(ctx, med.id, day, minute)) return;
+        MedStore.markSkipped(ctx, med.id, day, minute);
+        MedNotify.cancelNotif(ctx, med.id, minute);
         MedNotify.reschedule(ctx);
         host.reloadPage();
     }
