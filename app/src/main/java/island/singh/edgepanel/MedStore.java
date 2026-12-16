@@ -14,6 +14,7 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 
@@ -576,9 +577,36 @@ public final class MedStore {
             JSONObject o = arr.optJSONObject(i);
             if (o != null) out.add(fromJson(o));
         }
-        Collections.sort(out, (a, b) -> a.name.compareToIgnoreCase(b.name));
+        Collections.sort(out, DISPLAY_ORDER);
         return out;
     }
+
+    /** Earliest reminder minute, or -1 when the medicine has no time. */
+    public static int earliestMinute(Med med) {
+        if (med == null || med.minutes == null || med.minutes.length == 0) return -1;
+        int best = -1;
+        for (int minute : med.minutes) {
+            if (minute < 0 || minute > 1439) continue;
+            if (best < 0 || minute < best) best = minute;
+        }
+        return best;
+    }
+
+    /** Earliest reminder first. Medicines with no time, including as-needed ones, go last. */
+    public static final Comparator<Med> DISPLAY_ORDER = (a, b) -> {
+        int ta = earliestMinute(a);
+        int tb = earliestMinute(b);
+        if (ta < 0 && tb >= 0) return 1;
+        if (tb < 0 && ta >= 0) return -1;
+        if (ta >= 0 && tb >= 0 && ta != tb) return Integer.compare(ta, tb);
+        String na = a == null || a.name == null ? "" : a.name;
+        String nb = b == null || b.name == null ? "" : b.name;
+        int name = na.compareToIgnoreCase(nb);
+        if (name != 0) return name;
+        String ia = a == null || a.id == null ? "" : a.id;
+        String ib = b == null || b.id == null ? "" : b.id;
+        return ia.compareTo(ib);
+    };
 
     private static Med findIn(JSONObject root, String id) {
         for (Med med : readMeds(root)) {

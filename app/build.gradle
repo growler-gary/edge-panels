@@ -2,16 +2,6 @@ plugins {
     id "com.android.application"
 }
 
-def localProps = new Properties()
-def localFile = rootProject.file("local.properties")
-if (localFile.exists()) {
-    localFile.withReader("UTF-8") { localProps.load(it) }
-}
-def grokClientId = localProps.getProperty("GROK_CLIENT_ID", System.getenv("GROK_CLIENT_ID") ?: "")
-if (grokClientId == null || grokClientId.trim().isEmpty()) {
-    throw new GradleException("Set GROK_CLIENT_ID in local.properties (see local.properties.example).")
-}
-
 android {
     namespace "island.singh.edgepanel"
     compileSdk 35
@@ -24,10 +14,9 @@ android {
         applicationId "island.singh.edgepanel"
         minSdk 26
         targetSdk 35
-        versionCode 18
-        versionName "2.7"
+        versionCode 19
+        versionName "2.8"
         multiDexEnabled true
-        buildConfigField "String", "GROK_CLIENT_ID", "\"${grokClientId}\""
     }
 
     compileOptions {
@@ -45,4 +34,5 @@ android {
 dependencies {
     implementation "com.google.mlkit:text-recognition:16.0.1"
     testImplementation "junit:junit:4.13.2"
+    testImplementation "org.json:json:20240303"
 }

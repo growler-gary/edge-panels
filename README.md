@@ -6,13 +6,15 @@ A handle sits on the right edge of the screen (it can be moved to the left in se
 
 The handle stays up using Android's accessibility setting, with some limits: a force-stop still kills it until the app is opened again, and a full-screen game can cover the handle. After a sideload on Android 15, you may need to allow restricted settings once, then turn the accessibility switch on.
 
-The apps page can show a SuperGrok weekly percent after a one-time sign-in on the phone. The phone talks to grok.com itself. You do not need another computer to be on, and no off-phone token belongs in this project.
+The apps page shows a stock price. It uses SPCX, which is SpaceX on Nasdaq, until you type a different symbol in settings. The phone reads the quote from CNBC. There is no key to put in the app. You see the price and how much it is up or down today, in dollars and in percent. When there is a pre-market or after-hours price, that price is shown too.
+
+The same price stays in the status bar. While the US market is open it refreshes about once a minute. Before the open and after the close it refreshes every few minutes. Overnight and on weekends it refreshes about every half hour. The notification makes no sound. It is on unless you turn it off in settings. It comes back after a restart, and it stays if you swipe the app away. A force-stop still ends it until you open the app again, the same as the edge handle. If the phone is offline, the last price stays up and the app says so. A symbol it does not recognize shows as having no quote, and the rest of the app keeps working.
 
 There is also a Medications page. You can photograph a bottle or box, get a reminder when a dose is due, and mark it taken or skipped from the notification, the Medications screen, or the Meds panel.
 
 ## Current status
 
-Source is in this folder, at version 2.7 (version code 18). There is no Play Store page. It is installed by sideload only.
+Source is in this folder, at version 2.8 (version code 19). There is no Play Store page. It is installed by sideload only.
 
 ## Who it's for
 
@@ -21,7 +23,7 @@ Anyone who wants a Samsung-style edge panel on a phone that will not run Samsung
 ## Package and stack
 
 - Package name: `island.singh.edgepanel`
-- Version: 2.7 (version code 18)
+- Version: 2.8 (version code 19)
 - Language: Java 17. The screens use the built-in Android APIs.
 - Label reading uses an on-device library (ML Kit). That library needs the AndroidX switch turned on in the build file. The app screens themselves are still the normal Android ones.
 - min SDK 26 (Android 8), compile and target SDK 35
@@ -29,7 +31,7 @@ Anyone who wants a Samsung-style edge panel on a phone that will not run Samsung
 
 ## Medications
 
-Open the app and tap Medications.
+Open the app and tap Medications. The list is ordered by reminder time, earliest first. A medicine with no time, including an as-needed one, is listed after the ones that have a time.
 
 ### Add one
 
@@ -66,7 +68,7 @@ Reminders are set again after a restart. If the app was force-stopped, open it o
 
 ### The Meds panel
 
-The Meds panel starts turned on. You can turn it off in the panel list, like the other panels.
+The Meds panel starts turned on. You can turn it off in the panel list, like the other panels. Each dose is listed by its own time, earliest first. As-needed medicines sit at the bottom, in the same order as on the Medications screen.
 
 Swipe in from the edge, then swipe sideways to the Meds page (swipe on the title if a dose row is under your finger). It shows today's doses, what is next, and what is overdue. Tap **Take** or swipe the dose to mark it taken. Tap **Skip** to record that you skipped it. Tap **Undo** to clear a taken or skipped dose. That is the same record as the notification.
 
@@ -76,11 +78,12 @@ A short history of taken, skipped, and missed doses stays on the phone, on the M
 
 ## Permissions
 
-- Internet (for the optional Grok sign-in, and for looking up a medicine name)
-- Notifications (dose reminders, and the note if the panel is off after a restart)
+- Internet (for the stock price, and for looking up a medicine name)
+- Notifications (the stock price in the status bar, dose reminders, and the note if the panel is off after a restart)
+- Foreground service (this keeps the stock price in the status bar on Android 14 and 15; the notification is quiet and has no sound)
 - Camera (to photograph a label; you can type a medication instead)
 - Alarms and reminders (so a dose reminder can fire at the minute you set)
-- Run at boot (so the handle and the dose reminders can come back after a restart)
+- Run at boot (so the stock price and the dose reminders can come back after a restart, and so the app can remind you if the handle is off)
 - Ask to ignore battery optimizations ("Keep it awake")
 - Read contacts
 - Accessibility service (this is how the handle stays over other apps; the service description says it does not read what is on screen)
@@ -89,22 +92,18 @@ A short history of taken, skipped, and missed doses stays on the phone, on the M
 
 - `app/` — the Android app source
 - `gradlew` — builds the app from the command line
-- `local.properties.example` — copy this to `local.properties` and fill in the Grok client id (do not commit that file)
+- `local.properties.example` — copy this to `local.properties` if you build on your own computer (do not commit that file). The app does not need a key in it.
 
 ## How to build
 
 1. Install Android Studio (it includes the Android SDK). You also need Java 17.
-2. Copy `local.properties.example` to `local.properties`. Android Studio will also add an `sdk.dir` line pointing at the SDK. Add the Grok OAuth client id if you want the percent feature. Never commit `local.properties`.
+2. Copy `local.properties.example` to `local.properties` if that file is not already there. Android Studio adds an `sdk.dir` line pointing at the SDK. Never commit `local.properties`.
 3. In Android Studio: Build > Build Bundle(s) / APK(s) > Build APK(s). Or from a terminal in this folder: `./gradlew assembleDebug`
-4. `./gradlew test` checks the label reading and the time suggestions. It does not need a phone.
+4. `./gradlew test` checks the label reading, the time suggestions, the stock quote, and the medication order. It does not need a phone.
 5. Sideload the debug APK onto the phone. On Android 15, open App info, allow restricted settings if needed, then open this app and turn the panel on. You can also turn on "Keep it awake" so Android is less likely to sleep it.
 
 ## Do not put in git
 
-Passwords, API keys, Grok tokens, on-phone sign-in tokens, `local.properties`, keystores, or APKs.
+Passwords, API keys, `local.properties`, keystores, or APKs.
 
 Do not put medication lists, label photos, or dose history in git either. Those stay on the phone.
-
-## To-do
-
-- Keep Grok tokens out of this repo

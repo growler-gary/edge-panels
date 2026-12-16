@@ -10,10 +10,13 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.PowerManager;
 import android.provider.Settings;
+import android.text.InputType;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
+import android.view.inputmethod.EditorInfo;
 import android.widget.CompoundButton;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
@@ -25,36 +28,7 @@ import java.util.Collections;
 import java.util.List;
 
 public class MainActivity extends android.app.Activity {
-    private TextView grokLine;
-    private TextView grokCode;
-    private TextView grokButton;
-    private boolean grokStarted;
-
-    private final GrokAuth.Listener grokListener = new GrokAuth.Listener() {
-        @Override
-        public void onCode(String userCode, String url) {
-            runOnUiThread(() -> {
-                grokCode.setText(userCode);
-                grokCode.setVisibility(View.VISIBLE);
-                grokLine.setText("Approve " + userCode + " in the browser.");
-            });
-        }
-
-        @Override
-        public void onStatus(String text) {
-            runOnUiThread(() -> grokLine.setText(text));
-        }
-
-        @Override
-        public void onDone(boolean ok, String text) {
-            runOnUiThread(() -> {
-                grokLine.setText(text);
-                grokCode.setVisibility(View.GONE);
-                grokButton.setText(GrokAuth.signedIn(MainActivity.this) ? "Sign out of Grok" : "Sign in to Grok");
-                EdgePanelService.reload(MainActivity.this);
-            });
-        }
-    };
+    private EditText tickerField;
     private TextView status;
     private TextView gate;
     private TextView error;
@@ -157,18 +131,41 @@ public class MainActivity extends android.app.Activity {
         root.addView(alpha);
 
         root.addView(gap(18));
-        root.addView(text("GROK", 12, Ui.MUTED));
-        grokLine = text(GrokAuth.statusLine(this), 14, 0xFFFFFFFF);
+        root.addView(text("STOCK PRICE", 12, Ui.MUTED));
         root.addView(gap(6));
-        root.addView(grokLine);
-        grokCode = text("", 22, 0xFFFFFFFF);
-        grokCode.setVisibility(View.GONE);
-        root.addView(gap(6));
-        root.addView(grokCode);
-        grokButton = button(GrokAuth.signedIn(this) ? "Sign out of Grok" : "Sign in to Grok");
-        grokButton.setOnClickListener(v -> onGrokButton());
+        root.addView(text("SPCX, SpaceX on Nasdaq, is used until you type a different symbol. The status bar price is on unless you turn it off. It makes no sound, and it stays up after a restart or if you swipe the app away.", 13, Ui.MUTED));
+        Switch quoteOn = new Switch(this);
+        quoteOn.setText("Show the price in the status bar");
+        quoteOn.setTextColor(0xFFFFFFFF);
+        quoteOn.setChecked(QuoteStore.enabled(this));
+        quoteOn.setOnCheckedChangeListener((b, on) -> {
+            QuoteStore.setEnabled(this, on);
+            QuoteService.sync(this);
+        });
         root.addView(gap(8));
-        root.addView(grokButton);
+        root.addView(quoteOn);
+        root.addView(gap(8));
+        root.addView(text("Symbol", 13, Ui.MUTED));
+        tickerField = new EditText(this);
+        tickerField.setSingleLine(true);
+        tickerField.setText(QuoteStore.ticker(this));
+        tickerField.setHint("SPCX");
+        tickerField.setHintTextColor(Ui.MUTED);
+        tickerField.setTextColor(0xFFFFFFFF);
+        tickerField.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);
+        tickerField.setImeOptions(EditorInfo.IME_ACTION_DONE);
+        tickerField.setBackground(Ui.chip(false));
+        int fieldPad = Ui.dp(this, 12);
+        tickerField.setPadding(fieldPad, Ui.dp(this, 8), fieldPad, Ui.dp(this, 8));
+        tickerField.setOnEditorActionListener((v, action, event) -> {
+            if (action == EditorInfo.IME_ACTION_DONE) commitTicker();
+            return false;
+        });
+        tickerField.setOnFocusChangeListener((v, hasFocus) -> {
+            if (!hasFocus) commitTicker();
+        });
+        root.addView(gap(4));
+        root.addView(tickerField);
 
         root.addView(gap(18));
         TextView edit = button("Edit apps");
@@ -197,6 +194,28 @@ public class MainActivity extends android.app.Activity {
         }
         fillPanels();
         MedNotify.ensure(this);
+        deleteSharedPreferences("grok_auth");
+        QuoteService.sync(this);
+    }
+
+    @Override
+    protected void onPause() {
+        commitTicker();
+        super.onPause();
+    }
+
+    private void commitTicker() {
+        if (tickerField == null) return;
+        String shown = tickerField.getText() == null ? "" : tickerField.getText().toString();
+        String next = Quote.normalize(shown);
+        if (!next.equals(shown)) {
+            tickerField.setText(next);
+            tickerField.setSelection(next.length());
+        }
+        if (next.equals(QuoteStore.ticker(this))) return;
+        QuoteStore.setTicker(this, next);
+        QuoteService.sync(this);
+        EdgePanelService.reload(this);
     }
 
     @Override
@@ -209,30 +228,10 @@ public class MainActivity extends android.app.Activity {
         String err = PanelStore.error(this);
         error.setText(err == null ? "" : err);
         error.setVisibility(err == null || err.isEmpty() ? View.GONE : View.VISIBLE);
-        if (grokLine != null) grokLine.setText(GrokAuth.statusLine(this));
-        if (grokButton != null) {
-            grokButton.setText(GrokAuth.signedIn(this) ? "Sign out of Grok" : "Sign in to Grok");
-        }
-        if (!grokStarted && getIntent().getBooleanExtra("start_grok", false) && !GrokAuth.signedIn(this)) {
-            grokStarted = true;
-            GrokAuth.startLogin(this, grokListener);
-        }
+        if (QuoteStore.enabled(this) && !QuoteService.isUp()) QuoteService.sync(this);
         PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
         boolean ignored = pm != null && pm.isIgnoringBatteryOptimizations(getPackageName());
         awake.setText(ignored ? "Already set to stay awake" : "Keep it awake");
-    }
-
-    private void onGrokButton() {
-        if (GrokAuth.signedIn(this)) {
-            GrokAuth.signOut(this);
-            grokCode.setVisibility(View.GONE);
-            grokLine.setText(GrokAuth.statusLine(this));
-            grokButton.setText("Sign in to Grok");
-            EdgePanelService.reload(this);
-            return;
-        }
-        grokLine.setText("Asking Grok for a code.");
-        GrokAuth.startLogin(this, grokListener);
     }
 
     private void fillPanels() {
