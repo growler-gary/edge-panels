@@ -203,11 +203,13 @@ public class MedsActivity extends Activity {
             titleView.setEllipsize(TextUtils.TruncateAt.END);
             textCol.addView(titleView);
             StringBuilder sub = new StringBuilder();
-            if (med.asNeeded) sub.append("As needed");
-            else if (med.minutes != null && med.minutes.length > 0) {
-                sub.append(MedTime.clock(med.minutes[0]));
-                if (med.minutes.length > 1) sub.append(" + ").append(med.minutes.length - 1).append(" more");
-            } else sub.append("No reminder time");
+            int first = MedStore.earliestMinute(med);
+            if (first >= 0) {
+                sub.append(MedTime.clock(first));
+                int more = med.minutes.length - 1;
+                if (more > 0) sub.append(" + ").append(more).append(" more");
+            } else if (med.asNeeded) sub.append("As needed");
+            else sub.append("No reminder time");
             if (med.count != null) sub.append("  ·  ").append(med.count).append(" left");
             if (med.supplementLike && !med.hasDrugLabel) sub.append("  ·  supplement");
             textCol.addView(text(sub.toString(), 13, Ui.MUTED));

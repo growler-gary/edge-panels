@@ -11,6 +11,7 @@ import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.content.res.Configuration;
 import android.graphics.PixelFormat;
+import android.text.TextUtils;
 import android.graphics.Rect;
 import android.graphics.drawable.Drawable;
 import android.os.Build;
@@ -44,8 +45,13 @@ public class EdgePanelService extends AccessibilityService implements PanelPages
     private FrameLayout root;
     private FrameLayout panel;
     private FrameLayout pageHost;
-    private TextView grokPct;
-    private View grokRow;
+    private LinearLayout quoteCol;
+    private TextView quoteSymbol;
+    private TextView quotePrice;
+    private TextView quoteChange;
+    private TextView quotePercent;
+    private TextView quoteExtra;
+    private Thread quoteFetch;
     private Ui.DotsView dots;
     private ImageView ghost;
     private int pageIndex;
@@ -60,6 +66,7 @@ public class EdgePanelService extends AccessibilityService implements PanelPages
         @Override
         public void run() {
             if (!dying && !locked() && root == null && handle == null) attachHandle();
+            if (!dying && root != null && isAppsPage()) ensureQuote();
             if (!dying && handler != null) handler.postDelayed(this, 15000);
         }
     };
@@ -116,7 +123,13 @@ public class EdgePanelService extends AccessibilityService implements PanelPages
             }
             handler.postDelayed(tick, 15000);
         }
+        QuoteStore.listen(onQuote);
+        if (QuoteStore.enabled(this) && !QuoteService.isUp()) QuoteService.sync(this);
     }
+
+    private final Runnable onQuote = () -> {
+        if (handler != null) handler.post(this::paintQuote);
+    };
 
     @Override
     public void onAccessibilityEvent(android.view.accessibility.AccessibilityEvent event) {
@@ -152,6 +165,7 @@ public class EdgePanelService extends AccessibilityService implements PanelPages
             unregisterComponentCallbacks(callbacks);
         } catch (Exception ignored) {
         }
+        QuoteStore.unlisten(onQuote);
         removeHandle();
         if (root != null && wm != null) {
             try {
@@ -162,8 +176,7 @@ public class EdgePanelService extends AccessibilityService implements PanelPages
         root = null;
         panel = null;
         pageHost = null;
-        grokPct = null;
-        grokRow = null;
+        clearQuoteViews();
         dots = null;
         ghost = null;
         try {
@@ -198,70 +211,134 @@ public class EdgePanelService extends AccessibilityService implements PanelPages
         if (nm != null) nm.cancel(7);
     }
 
-    private int grokFoot() {
-        return Ui.dp(this, 36);
+    private int quoteFoot() {
+        return quoteFoot(QuoteStore.load(this));
     }
 
-    private View grokBar() {
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        int pad = Ui.dp(this, 12);
-        row.setPadding(pad, 0, pad, 0);
-        View line = new View(this);
-        line.setBackgroundColor(0x33FFFFFF);
-        ImageView icon = new ImageView(this);
-        icon.setImageResource(R.drawable.ic_grok);
-        int size = Ui.dp(this, 16);
-        grokPct = new TextView(this);
-        grokPct.setText(GrokAuth.signedIn(this) ? "-" : "Sign in");
-        grokPct.setTextColor(0xFFFFFFFF);
-        grokPct.setTextSize(13);
-        row.setOnClickListener(v -> {
-            if (!GrokAuth.signedIn(this)) startActivity(GrokAuth.signInIntent(this));
-        });
-        LinearLayout.LayoutParams gap = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        gap.leftMargin = Ui.dp(this, 8);
-        row.addView(icon, new LinearLayout.LayoutParams(size, size));
-        row.addView(grokPct, gap);
+    private int quoteFoot(Quote q) {
+        int lines = 2;
+        if (q != null && q.price != null) {
+            if (q.change != null) lines++;
+            if (q.changePercent != null) lines++;
+            if (!q.panelNote().isEmpty()) lines++;
+        }
+        return Ui.dp(this, 12 + lines * 18);
+    }
+
+    private View quoteBar() {
         LinearLayout wrap = new LinearLayout(this);
         wrap.setOrientation(LinearLayout.VERTICAL);
+        View line = new View(this);
+        line.setBackgroundColor(0x33FFFFFF);
         wrap.addView(line, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, Math.max(1, Ui.dp(this, 1))));
-        wrap.addView(row, new LinearLayout.LayoutParams(
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setGravity(Gravity.CENTER_HORIZONTAL);
+        int pad = Ui.dp(this, 4);
+        col.setPadding(pad, Ui.dp(this, 4), pad, Ui.dp(this, 2));
+        quoteSymbol = quoteLine(11, 0xFFFFFFFF);
+        quotePrice = quoteLine(14, 0xFFFFFFFF);
+        quoteChange = quoteLine(12, 0xFFFFFFFF);
+        quotePercent = quoteLine(12, 0xFFFFFFFF);
+        quoteExtra = quoteLine(11, 0xFFFFFFFF);
+        col.addView(quoteSymbol);
+        col.addView(quotePrice);
+        col.addView(quoteChange);
+        col.addView(quotePercent);
+        col.addView(quoteExtra);
+        wrap.addView(col, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
-        grokRow = wrap;
+        wrap.setOnClickListener(v -> openSettings());
+        quoteCol = wrap;
+        paintQuote();
         return wrap;
     }
 
-    private void applyGrok() {
+    private TextView quoteLine(int sp, int color) {
+        TextView tv = new TextView(this);
+        tv.setTextColor(color);
+        tv.setTextSize(sp);
+        tv.setGravity(Gravity.CENTER_HORIZONTAL);
+        tv.setMaxLines(1);
+        tv.setEllipsize(TextUtils.TruncateAt.END);
+        tv.setIncludeFontPadding(false);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        tv.setLayoutParams(lp);
+        return tv;
+    }
+
+    private void applyQuote() {
         boolean apps = isAppsPage();
-        if (grokRow != null) grokRow.setVisibility(apps ? View.VISIBLE : View.GONE);
+        if (quoteCol != null) quoteCol.setVisibility(apps ? View.VISIBLE : View.GONE);
+        int foot = apps ? quoteFoot() : 0;
+        if (quoteCol != null && quoteCol.getLayoutParams() != null && apps) {
+            quoteCol.getLayoutParams().height = foot;
+        }
         if (pageHost != null && pageHost.getLayoutParams() instanceof FrameLayout.LayoutParams) {
             FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) pageHost.getLayoutParams();
-            int margin = apps ? grokFoot() : 0;
-            if (lp.bottomMargin != margin) {
-                lp.bottomMargin = margin;
+            if (lp.bottomMargin != foot) {
+                lp.bottomMargin = foot;
                 pageHost.setLayoutParams(lp);
             }
         }
-        if (apps) refreshGrok();
+        if (apps) ensureQuote();
     }
 
-    private void refreshGrok() {
-        final TextView label = grokPct;
-        new Thread(() -> {
-            String text = fetchGrokText();
-            if (handler == null) return;
-            handler.post(() -> {
-                if (label != null && label == grokPct) label.setText(text);
-            });
-        }, "grok-pct").start();
+    private void paintQuote() {
+        if (dying || quoteSymbol == null) return;
+        Quote q = QuoteStore.load(this);
+        quoteSymbol.setText(q.symbolText());
+        quotePrice.setText(q.panelPrice());
+        bindQuoteLine(quoteChange, q.panelChangeAmount(), q.directionColor());
+        bindQuoteLine(quotePercent, q.panelChangePercent(), q.directionColor());
+        bindQuoteLine(quoteExtra, q.panelNote(), q.extendedPrice == null ? Ui.MUTED : 0xFFFFFFFF);
+        int foot = isAppsPage() ? quoteFoot(q) : 0;
+        int before = 0;
+        if (pageHost != null && pageHost.getLayoutParams() instanceof FrameLayout.LayoutParams) {
+            before = ((FrameLayout.LayoutParams) pageHost.getLayoutParams()).bottomMargin;
+        }
+        applyQuote();
+        if (before != foot && root != null && panel != null) layoutOpen();
     }
 
-    private String fetchGrokText() {
-        return GrokAuth.percentText(this);
+    private void bindQuoteLine(TextView tv, String text, int color) {
+        if (tv == null) return;
+        boolean show = text != null && !text.isEmpty();
+        tv.setVisibility(show ? View.VISIBLE : View.GONE);
+        if (!show) return;
+        tv.setText(text);
+        tv.setTextColor(color);
+    }
+
+    private boolean staleQuote(Quote q) {
+        if (q == null || q.fetchedAt <= 0) return true;
+        return System.currentTimeMillis() - q.fetchedAt >= Quote.nextDelay(q);
+    }
+
+    private void ensureQuote() {
+        if (QuoteStore.enabled(this) && !QuoteService.isUp()) QuoteService.sync(this);
+        Quote q = QuoteStore.load(this);
+        if (!staleQuote(q)) return;
+        if (QuoteStore.enabled(this) && QuoteService.isUp()) return;
+        if (quoteFetch != null && quoteFetch.isAlive()) return;
+        final String symbol = QuoteStore.ticker(this);
+        quoteFetch = new Thread(() -> {
+            Quote got = Quote.fetch(symbol);
+            if (!symbol.equals(QuoteStore.ticker(EdgePanelService.this))) return;
+            QuoteStore.remember(EdgePanelService.this, got);
+        }, "quote-panel");
+        quoteFetch.start();
+    }
+
+    private void clearQuoteViews() {
+        quoteCol = null;
+        quoteSymbol = null;
+        quotePrice = null;
+        quoteChange = null;
+        quotePercent = null;
+        quoteExtra = null;
     }
 
     private void seedPins() {
@@ -458,10 +535,10 @@ public class EdgePanelService extends AccessibilityService implements PanelPages
         pageHost = new FrameLayout(this);
         FrameLayout.LayoutParams hostLp = new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT);
-        hostLp.bottomMargin = grokFoot();
+        hostLp.bottomMargin = quoteFoot();
         panel.addView(pageHost, hostLp);
-        panel.addView(grokBar(), new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, grokFoot(), Gravity.BOTTOM));
+        panel.addView(quoteBar(), new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, quoteFoot(), Gravity.BOTTOM));
         root.addView(panel);
         dots = new Ui.DotsView(this);
         root.addView(dots);
@@ -480,7 +557,6 @@ public class EdgePanelService extends AccessibilityService implements PanelPages
             android.view.animation.DecelerateInterpolator ease = new android.view.animation.DecelerateInterpolator();
             panel.animate().translationX(0f).setDuration(260).setInterpolator(ease).start();
             if (dots != null) dots.animate().translationX(0f).setDuration(260).setInterpolator(ease).start();
-            refreshGrok();
         } catch (Exception e) {
             try {
                 wm.removeView(root);
@@ -489,8 +565,7 @@ public class EdgePanelService extends AccessibilityService implements PanelPages
             root = null;
             panel = null;
             pageHost = null;
-            grokPct = null;
-            grokRow = null;
+            clearQuoteViews();
             dots = null;
             PanelStore.setError(this, e.getClass().getSimpleName() + ": " + e.getMessage());
             attachHandle();
@@ -533,7 +608,7 @@ public class EdgePanelService extends AccessibilityService implements PanelPages
             dots.index = pageIndex;
             dots.invalidate();
         }
-        applyGrok();
+        applyQuote();
         layoutOpen();
     }
 
@@ -605,7 +680,7 @@ public class EdgePanelService extends AccessibilityService implements PanelPages
         if (!isAppsPage() || pageHost == null || pageHost.getChildCount() == 0) {
             return Math.min((int) (screenH * 0.62f), available);
         }
-        int foot = grokFoot();
+        int foot = quoteFoot();
         int room = Math.max(Ui.dp(this, 80), available - foot);
         View shown = pageHost.getChildAt(0);
         View body = shown;
@@ -715,7 +790,7 @@ public class EdgePanelService extends AccessibilityService implements PanelPages
         float current = outgoing == null ? 0f : outgoing.getTranslationX();
         pageIndex = next;
         allApps = false;
-        applyGrok();
+        applyQuote();
         View incoming = PanelPages.build(this, pages.get(pageIndex), this);
         incoming.setTranslationX(current - outTo);
         pageHost.addView(incoming, new FrameLayout.LayoutParams(
@@ -733,7 +808,7 @@ public class EdgePanelService extends AccessibilityService implements PanelPages
             if (outgoing != null && outgoing.getParent() == pageHost) pageHost.removeView(outgoing);
             incoming.setTranslationX(0f);
             paging = false;
-            applyGrok();
+            applyQuote();
         }).start();
         animatePanelWidth(pageWidth());
     }
@@ -791,8 +866,7 @@ public class EdgePanelService extends AccessibilityService implements PanelPages
         root = null;
         panel = null;
         pageHost = null;
-        grokPct = null;
-        grokRow = null;
+        clearQuoteViews();
         dots = null;
         ghost = null;
         allApps = false;
