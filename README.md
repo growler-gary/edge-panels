@@ -14,7 +14,7 @@ There is also a Medications page. You can photograph a bottle or box, get a remi
 
 ## Current status
 
-Source is in this folder, at version 2.8 (version code 19). There is no Play Store page. It is installed by sideload only.
+Source is in this folder, at version 2.9 (version code 20). There is no Play Store page. It is installed by sideload only.
 
 ## Who it's for
 
@@ -23,7 +23,7 @@ Anyone who wants a Samsung-style edge panel on a phone that will not run Samsung
 ## Package and stack
 
 - Package name: `island.singh.edgepanel`
-- Version: 2.8 (version code 19)
+- Version: 2.9 (version code 20)
 - Language: Java 17. The screens use the built-in Android APIs.
 - Label reading uses an on-device library (ML Kit). That library needs the AndroidX switch turned on in the build file. The app screens themselves are still the normal Android ones.
 - min SDK 26 (Android 8), compile and target SDK 35

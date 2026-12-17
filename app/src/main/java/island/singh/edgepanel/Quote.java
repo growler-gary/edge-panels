@@ -116,7 +116,7 @@ public final class Quote {
             conn.setConnectTimeout(12000);
             conn.setReadTimeout(12000);
             conn.setRequestProperty("Accept", "application/json");
-            conn.setRequestProperty("User-Agent", "EdgePanels/2.8");
+            conn.setRequestProperty("User-Agent", "EdgePanels/" + BuildConfig.VERSION_NAME);
             int code = conn.getResponseCode();
             if (code != 200) return problem(sym, code == 404 ? "unknown" : "offline", now);
             return parse(sym, read(conn.getInputStream()), now);
