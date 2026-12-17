@@ -557,12 +557,9 @@ public final class PanelPages {
         wrap.addView(sv, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
         TextView edit = label(ctx, "Add or edit", 13, Ui.ACCENT);
-        edit.setPadding(0, Ui.dp(ctx, 8), 0, Ui.dp(ctx, 2));
+        edit.setPadding(0, Ui.dp(ctx, 8), 0, Ui.dp(ctx, 4));
         edit.setOnClickListener(v -> host.start(new Intent(ctx, MedsActivity.class)));
         wrap.addView(edit);
-        TextView note = label(ctx, MedCopy.NOT_ADVICE_SHORT, 11, Ui.MUTED);
-        note.setPadding(0, Ui.dp(ctx, 2), 0, 0);
-        wrap.addView(note);
         return wrap;
     }
 
