@@ -70,13 +70,43 @@ public class QuoteTest {
         assertEquals(0.09, q.extendedChange, 0.001);
         assertEquals("POST", q.session);
         assertEquals("$147.21", q.panelPrice());
-        assertEquals("Day -2.04", q.panelChangeAmount());
+        assertEquals("-2.04", q.panelChangeAmount());
         assertEquals("-1.37%", q.panelChangePercent());
-        assertEquals("AH $147.30", q.panelExtended());
+        assertEquals("", q.panelNote());
         assertTrue(q.notificationTitle().contains("147.30"));
         assertTrue(q.notificationText().contains("After hours"));
         assertTrue(q.notificationText().contains("Day -2.04"));
         assertTrue(q.notificationText().contains("-1.37%"));
+    }
+
+    @Test
+    public void panelSkipsThePreMarketLine() {
+        String body = "{"
+                + "\"FormattedQuoteResult\":{\"FormattedQuote\":[{"
+                + "\"symbol\":\"SPCX\",\"code\":0,\"last\":\"147.21\","
+                + "\"change\":\"-2.04\",\"change_pct\":\"-1.37%\","
+                + "\"curmktstatus\":\"PRE_MKT\","
+                + "\"ExtendedMktQuote\":{\"type\":\"PRE_MKT\",\"last\":\"146.10\","
+                + "\"change\":\"-1.11\",\"change_pct\":\"-0.75%\"}"
+                + "}]}}";
+        Quote q = Quote.parse("SPCX", body, ny(2026, 12, 16, 8, 15));
+        assertNull(q.problem);
+        assertEquals("PRE", q.session);
+        assertEquals(146.10, q.extendedPrice, 0.001);
+        assertEquals("$147.21", q.panelPrice());
+        assertEquals("-2.04", q.panelChangeAmount());
+        assertEquals("-1.37%", q.panelChangePercent());
+        assertEquals("", q.panelNote());
+        assertTrue(q.notificationTitle().contains("146.10"));
+        assertTrue(q.notificationText().contains("Pre-market"));
+        assertTrue(q.notificationText().contains("Day -2.04"));
+
+        Quote stale = new Quote("SPCX", 147.21, -2.04, -1.37, 146.10, -1.11, -0.75,
+                "PRE", 1L, "offline");
+        assertEquals("$147.21", stale.panelPrice());
+        assertEquals("Offline", stale.panelNote());
+        assertTrue(stale.notificationText().contains("Pre-market"));
+        assertTrue(stale.notificationText().contains("Offline"));
     }
 
     @Test
@@ -93,7 +123,7 @@ public class QuoteTest {
         assertEquals("REGULAR", q.session);
         assertEquals("+1.25", q.panelChangeAmount());
         assertEquals("+0.84%", q.panelChangePercent());
-        assertEquals("", q.panelExtended());
+        assertEquals("", q.panelNote());
     }
 
     @Test

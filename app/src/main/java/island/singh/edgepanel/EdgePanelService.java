@@ -222,7 +222,7 @@ public class EdgePanelService extends AccessibilityService implements PanelPages
             if (q.changePercent != null) lines++;
             if (!q.panelNote().isEmpty()) lines++;
         }
-        return Ui.dp(this, 12 + lines * 18);
+        return Ui.dp(this, 18 + lines * 18);
     }
 
     private View quoteBar() {
@@ -234,9 +234,10 @@ public class EdgePanelService extends AccessibilityService implements PanelPages
                 LinearLayout.LayoutParams.MATCH_PARENT, Math.max(1, Ui.dp(this, 1))));
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
-        col.setGravity(Gravity.CENTER_HORIZONTAL);
-        int pad = Ui.dp(this, 4);
-        col.setPadding(pad, Ui.dp(this, 4), pad, Ui.dp(this, 2));
+        col.setGravity(Gravity.CENTER);
+        int padH = Ui.dp(this, 6);
+        int padV = Ui.dp(this, 8);
+        col.setPadding(padH, padV, padH, padV);
         quoteSymbol = quoteLine(11, 0xFFFFFFFF);
         quotePrice = quoteLine(14, 0xFFFFFFFF);
         quoteChange = quoteLine(12, 0xFFFFFFFF);
@@ -293,7 +294,7 @@ public class EdgePanelService extends AccessibilityService implements PanelPages
         quotePrice.setText(q.panelPrice());
         bindQuoteLine(quoteChange, q.panelChangeAmount(), q.directionColor());
         bindQuoteLine(quotePercent, q.panelChangePercent(), q.directionColor());
-        bindQuoteLine(quoteExtra, q.panelNote(), q.extendedPrice == null ? Ui.MUTED : 0xFFFFFFFF);
+        bindQuoteLine(quoteExtra, q.panelNote(), Ui.MUTED);
         int foot = isAppsPage() ? quoteFoot(q) : 0;
         int before = 0;
         if (pageHost != null && pageHost.getLayoutParams() instanceof FrameLayout.LayoutParams) {
