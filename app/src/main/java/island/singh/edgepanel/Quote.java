@@ -15,8 +15,9 @@ import java.util.Locale;
 import java.util.TimeZone;
 
 /**
- * Live price from CNBC's public quote feed. No key. The regular session
- * price and the day's change stay separate from a pre-market or after-hours price.
+ * Live price from CNBC's public quote feed. No key. The panel shows the
+ * regular session price and the day's change. A pre-market or after-hours
+ * price stays on the status-bar notification.
  */
 public final class Quote {
     public static final String DEFAULT_TICKER = "SPCX";
@@ -186,8 +187,7 @@ public final class Quote {
 
     public String panelChangeAmount() {
         if (price == null || change == null) return "";
-        String n = signedMoney(change);
-        return extendedPrice != null ? "Day " + n : n;
+        return signedMoney(change);
     }
 
     public String panelChangePercent() {
@@ -195,15 +195,8 @@ public final class Quote {
         return signedPercent(changePercent);
     }
 
-    public String panelExtended() {
-        if (price == null || extendedPrice == null) return "";
-        return extendedTag() + " $" + money(extendedPrice);
-    }
-
-    /** After-hours line, or a short offline note when the last price is still on screen. */
+    /** Offline note when the last price is still on screen. Session labels stay off the panel. */
     public String panelNote() {
-        String extended = panelExtended();
-        if (!extended.isEmpty()) return extended;
         if (price != null && "offline".equals(problem)) return "Offline";
         return "";
     }

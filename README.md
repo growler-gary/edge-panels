@@ -6,15 +6,15 @@ A handle sits on the right edge of the screen (it can be moved to the left in se
 
 The handle stays up using Android's accessibility setting, with some limits: a force-stop still kills it until the app is opened again, and a full-screen game can cover the handle. After a sideload on Android 15, you may need to allow restricted settings once, then turn the accessibility switch on.
 
-The apps page shows a stock price. It uses SPCX, which is SpaceX on Nasdaq, until you type a different symbol in settings. The phone reads the quote from CNBC. There is no key to put in the app. You see the price and how much it is up or down today, in dollars and in percent. When there is a pre-market or after-hours price, that price is shown too.
+The apps page shows a stock price. It uses SPCX, which is SpaceX on Nasdaq, until you type a different symbol in settings. The phone reads the quote from CNBC. There is no key to put in the app. You see the symbol, the price, and how much it is up or down today, in dollars and in percent. The panel does not add a pre-market, after-hours, or closed line under that.
 
-The same price stays in the status bar. While the US market is open it refreshes about once a minute. Before the open and after the close it refreshes every few minutes. Overnight and on weekends it refreshes about every half hour. The notification makes no sound. It is on unless you turn it off in settings. It comes back after a restart, and it stays if you swipe the app away. A force-stop still ends it until you open the app again, the same as the edge handle. If the phone is offline, the last price stays up and the app says so. A symbol it does not recognize shows as having no quote, and the rest of the app keeps working.
+The same price stays in the status bar, including a pre-market or after-hours price when there is one. While the US market is open it refreshes about once a minute. Before the open and after the close it refreshes every few minutes. Overnight and on weekends it refreshes about every half hour. The notification makes no sound. It is on unless you turn it off in settings. It comes back after a restart, and it stays if you swipe the app away. A force-stop still ends it until you open the app again, the same as the edge handle. If the phone is offline, the last price stays up and the app says so. A symbol it does not recognize shows as having no quote, and the rest of the app keeps working.
 
 There is also a Medications page. You can photograph a bottle or box, get a reminder when a dose is due, and mark it taken or skipped from the notification, the Medications screen, or the Meds panel.
 
 ## Current status
 
-Source is in this folder, at version 2.9 (version code 20). There is no Play Store page. It is installed by sideload only.
+Source is in this folder, at version 2.10 (version code 21). There is no Play Store page. It is installed by sideload only.
 
 ## Who it's for
 
@@ -23,7 +23,7 @@ Anyone who wants a Samsung-style edge panel on a phone that will not run Samsung
 ## Package and stack
 
 - Package name: `island.singh.edgepanel`
-- Version: 2.9 (version code 20)
+- Version: 2.10 (version code 21)
 - Language: Java 17. The screens use the built-in Android APIs.
 - Label reading uses an on-device library (ML Kit). That library needs the AndroidX switch turned on in the build file. The app screens themselves are still the normal Android ones.
 - min SDK 26 (Android 8), compile and target SDK 35
